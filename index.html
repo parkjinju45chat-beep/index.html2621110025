@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>명리해드림 - 맞춤형 운세 & 사주 분석</title>
+    
+    <!-- 외부 자바스크립트 라이브러리 및 폰트 CDN 연결 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;900&family=Pretendard:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js (오행 레이더 차트) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- jsPDF & html2canvas (PDF 고화질 리포트 다운로드용) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-base: #0a0b10;
+            --bg-card: #151722;
+            --color-gold: #d4af37;
+            --color-gold-light: #f3e5ab;
+            --color-accent: #6366f1;
+            
+            /* 오행 컬러 */
+            --el-wood: #34d399; /* 목 */
+            --el-fire: #fb7185; /* 화 */
+            --el-earth: #fbbf24; /* 토 */
+            --el-metal: #cbd5e1; /* 금 */
+            --el-water: #60a5fa; /* 수 */
+        }
+        
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background-color: #000;
+            -webkit-tap-highlight-color: transparent;
+            color: #f8fafc;
+        }
+        .font-serif { font-family: 'Noto Serif KR', serif; }
+        
+        .premium-input {
+            background-color: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: white;
+            transition: all 0.3s ease;
+        }
+        .premium-input:focus {
+            border-color: var(--color-gold);
+            box-shadow: 0 0 0 1px var(--color-gold);
+            outline: none;
+        }
+
+        .gold-text {
+            background: linear-gradient(to right, #ffd700, #fff8b0, #d4af37);
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+
+        /* 이미지 카드 홈 메뉴 */
+        .img-card {
+            position: relative;
+            border-radius: 16px;
+            overflow: hidden;
+            height: 180px;
+            cursor: pointer;
+            transition: transform 0.2s;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        }
+        .img-card:active { transform: scale(0.98); }
+        .img-card::after {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 0; right: 0; top: 0;
+            background: linear-gradient(to top, rgba(10, 11, 16, 1) 0%, rgba(10, 11, 16, 0.6) 40%, rgba(0,0,0,0) 100%);
+        }
+        .img-card-bg {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            object-fit: cover; transition: transform 0.5s;
+        }
+        .img-card:hover .img-card-bg { transform: scale(1.05); }
+        .img-card-content {
+            position: absolute; bottom: 0; left: 0; width: 100%;
+            padding: 16px; z-index: 10;
+        }
+
+        /* 사주 그리드 시스템 */
+        .saju-box-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
+        .saju-pillar-col { display: flex; flex-direction: column; gap: 6px; }
+        .saju-box {
+            background-color: #1a1d2d;
+            border-radius: 12px; padding: 12px 2px; text-align: center;
+            border: 1px solid rgba(255,255,255,0.05);
+            position: relative;
+        }
+        .saju-box.ilju-highlight {
+            border: 1px solid rgba(212, 175, 55, 0.5);
+            background: linear-gradient(180deg, rgba(212, 175, 55, 0.1) 0%, #1a1d2d 100%);
+        }
+        .sipseong-text { font-size: 11px; color: #94a3b8; font-weight: 600; margin-bottom: 2px; }
+        .hanja-text { font-size: 28px; font-weight: 900; font-family: 'Noto Serif KR', serif; line-height: 1.1; }
+        .hangul-text { font-size: 11px; color: #64748b; margin-top: 2px; }
+
+        .color-목 { color: var(--el-wood); }
+        .color-화 { color: var(--el-fire); }
+        .color-토 { color: var(--el-earth); }
+        .color-금 { color: var(--el-metal); }
+        .color-수 { color: var(--el-water); }
+
+        /* 모달 팝업 */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--bg-base); z-index: 50;
+            transform: translateY(100%); transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            overflow-y: auto;
+        }
+        .modal-overlay.open { transform: translateY(0); }
+
+        /* 하단 탭바 */
+        .nav-tab {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 8px 4px; color: #475569; font-size: 9px; font-weight: 600; transition: all 0.2s;
+            flex-grow: 1; flex-basis: 0;
+        }
+        .nav-tab.active { color: var(--color-gold); }
+        .nav-tab i { font-size: 18px; margin-bottom: 4px; }
+
+        /* 말풍선 지연 안내 */
+        .speech-bubble {
+            background: #1a1d2d; color: #f8fafc; border-radius: 20px; padding: 12px 24px;
+            font-weight: 800; font-size: 16px; position: relative; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            border: 1px solid rgba(212, 175, 55, 0.3);
+        }
+        .speech-bubble::after {
+            content: ''; position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%);
+            border-width: 9px 9px 0; border-style: solid; border-color: #1a1d2d transparent transparent transparent; z-index: 1;
+        }
+        .speech-bubble::before {
+            content: ''; position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%);
+            border-width: 11px 11px 0; border-style: solid; border-color: rgba(212, 175, 55, 0.3) transparent transparent transparent;
+        }
+
+        .fade-in { animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .hide { display: none !important; }
+        ::-webkit-scrollbar { display: none; }
+        
+        /* 다크테마 인풋 커스텀 */
+        input[type="date"]::-webkit-calendar-picker-indicator,
+        input[type="time"]::-webkit-calendar-picker-indicator {
+            filter: invert(1); opacity: 0.5;
+        }
+
+        /* 가우지 바 서클 */
+        .circle-progress-svg {
+            transform: rotate(-90deg);
+        }
+        .circle-bg {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.05);
+            stroke-width: 8px;
+        }
+        .circle-val {
+            fill: none;
+            stroke: url(#goldGradient);
+            stroke-width: 8px;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        /* 세운 타임라인 라인 장식 */
+        .timeline-line::before {
+            content: '';
+            position: absolute;
+            top: 0; bottom: 0; left: 16px;
+            width: 2px;
+            background: linear-gradient(to bottom, var(--color-gold) 0%, rgba(212,175,55,0.1) 100%);
+        }
+    </style>
+
+    <!-- Firebase SDK 연동 및 깃허브 배포를 위한 폴백 감싸기 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'saju-premium-edu';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : { apiKey: "mock-key", projectId: "mock-project", appId: "mock-app" };
+
+        let app, db, auth;
+        let isFirebaseValid = false;
+        
+        try { 
+            // 실제 유효한 Firebase 구성 정보가 들어올 때만 초기화
+            if (firebaseConfig.apiKey && firebaseConfig.apiKey !== "mock-key") {
+                app = initializeApp(firebaseConfig); 
+                db = getFirestore(app); 
+                auth = getAuth(app); 
+                isFirebaseValid = true;
+            }
+        } catch (e) {
+            console.warn("Firebase 자동 초기화를 건너뜁니다. 로컬 클라이언트 모드로 구동됩니다.", e);
+        }
+
+        window.db = db; 
+        window.auth = auth; 
+        window.appId = appId;
+        window.isFirebaseValid = isFirebaseValid;
+
+        window.signInAnonymously = signInAnonymously; 
+        window.onAuthStateChanged = onAuthStateChanged; 
+        window.signOut = signOut;
+        window.doc = doc; 
+        window.setDoc = setDoc; 
+        window.getDoc = getDoc;
+    </script>
+</head>
+<body class="antialiased h-screen overflow-hidden flex justify-center">
+
+    <!-- 글로벌 SVG 그라디언트 정의 (Gauge용) -->
+    <svg class="absolute w-0 h-0" width="0" height="0">
+        <defs>
+            <linearGradient id="goldGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#ffd700" />
+                <stop offset="50%" stop-color="#fff8b0" />
+                <stop offset="100%" stop-color="#d4af37" />
+            </linearGradient>
+        </defs>
+    </svg>
+
+    <div id="app-container" class="w-full max-w-md h-full relative flex flex-col bg-[var(--bg-base)] shadow-2xl overflow-hidden">
+        
+        <!-- 프리미엄 다크/골드 테마 로딩 뷰 -->
+        <div id="view-loading" class="absolute inset-0 z-50 bg-[var(--bg-base)] flex flex-col items-center justify-center hide fade-in">
+            <div class="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1534447677768-be436bb09401?q=80&w=1000&auto=format&fit=crop')] bg-cover bg-center opacity-10"></div>
+            
+            <div class="relative z-10 flex flex-col items-center">
+                <div class="speech-bubble mb-8 animate-pulse text-[var(--color-gold-light)] font-serif tracking-wide">
+                    명식을 정교하게 분석 중입니다
+                </div>
+                
+                <div class="relative w-56 h-56 flex items-center justify-center mt-2 mb-6">
+                    <div class="absolute inset-4 bg-gradient-to-tr from-[#d4af37]/20 to-yellow-500/10 rounded-full blur-2xl animate-pulse"></div>
+                    <div class="absolute inset-0 border-[3px] border-double border-[#d4af37]/20 rounded-full animate-[spin_10s_linear_infinite]"></div>
+                    <div class="absolute inset-6 border border-dashed border-[#d4af37]/30 rounded-full animate-[spin_15s_linear_infinite_reverse]"></div>
+                    <img src="https://cdn-icons-png.flaticon.com/512/3667/3667319.png" 
+                         class="w-28 h-28 object-contain drop-shadow-[0_10px_20px_rgba(212,175,55,0.3)] relative z-10 animate-[bounce_4s_ease-in-out_infinite]" alt="분석중 캐릭터">
+                </div>
+
+                <p class="text-xs text-slate-400 mt-6 font-medium tracking-wide">타고난 운명의 흐름을 읽어내는 중...</p>
+                <div class="w-48 h-1 bg-white/10 mt-4 rounded-full overflow-hidden shadow-inner">
+                    <div class="h-full bg-gradient-to-r from-[#ffd700] to-[#b8860b] w-1/2 animate-[pulse_1s_ease-in-out_infinite]"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 로그인 / 입력 뷰 -->
+        <div id="view-login" class="absolute inset-0 z-40 bg-[var(--bg-base)] overflow-y-auto hide fade-in">
+            <div class="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1534447677768-be436bb09401?q=80&w=1000&auto=format&fit=crop')] bg-cover bg-center opacity-20"></div>
+            <div class="absolute inset-0 bg-gradient-to-t from-[var(--bg-base)] via-transparent to-[var(--bg-base)]"></div>
+
+            <div class="relative z-10 p-6 h-full flex flex-col justify-center max-w-sm mx-auto">
+                <div class="bg-[var(--bg-card)]/90 backdrop-blur-xl border border-white/5 rounded-2xl p-8 shadow-2xl">
+                    <div class="text-center mb-10">
+                        <div class="w-12 h-12 bg-gradient-to-br from-[#ffd700] to-[#b8860b] rounded-full flex items-center justify-center mx-auto mb-4 shadow-[0_0_20px_rgba(212,175,55,0.3)]">
+                            <i class="fa-solid fa-compass text-black text-xl"></i>
+                        </div>
+                        <h2 class="text-xl font-serif font-bold text-white mb-2">정통 사주명리 분석</h2>
+                        <p class="text-slate-400 text-xs">타고난 사주가 얼마나 특별한지 확인하세요.</p>
+                    </div>
+
+                    <form id="form-login" class="space-y-5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-400 mb-2">이름</label>
+                            <input type="text" id="input-name" required class="w-full rounded-xl p-3.5 text-sm premium-input" placeholder="이름 입력">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-400 mb-2">양력 생년월일</label>
+                            <input type="date" id="input-date" required class="w-full rounded-xl p-3.5 text-sm premium-input text-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-400 mb-2">태어난 시간 (모를 경우 12:00)</label>
+                            <input type="time" id="input-time" required class="w-full rounded-xl p-3.5 text-sm premium-input text-white">
+                        </div>
+                        <button type="submit" class="w-full bg-gradient-to-r from-[#d4af37] to-[#b8860b] text-black font-extrabold py-4 rounded-xl shadow-[0_4px_15px_rgba(212,175,55,0.3)] mt-8 text-sm transition hover:opacity-90">
+                            명식 계산 및 운세 보기
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 헤더 영역 -->
+        <header id="main-header" class="hide bg-[var(--bg-base)]/90 backdrop-blur-md p-4 sticky top-0 z-20 flex justify-between items-center border-b border-white/5">
+            <h1 class="font-serif font-bold tracking-widest text-lg text-white flex items-center gap-2">
+                <i class="fa-solid fa-moon text-[var(--color-gold)]"></i> 청월당 <span class="text-[9px] border border-[var(--color-gold)] text-[var(--color-gold)] px-1.5 py-0.5 rounded font-sans">PRO</span>
+            </h1>
+            <!-- 리포트 PDF 저장 버튼 -->
+            <button id="btn-pdf" class="bg-gradient-to-r from-[#d4af37] to-[#b8860b] text-black text-[11px] font-extrabold px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-[0_2px_8px_rgba(212,175,55,0.3)] transition active:scale-95">
+                <i class="fa-solid fa-file-pdf"></i> PDF 리포트
+            </button>
+        </header>
+
+        <!-- 메인 스크롤 콘텐츠 -->
+        <main id="main-content" class="flex-1 overflow-y-auto pb-24 scroll-smooth hide">
+            
+            <!-- 1. 운세홈 탭 (종합 운세 대시보드) -->
+            <div id="view-home" class="p-5 space-y-6 fade-in">
+                
+                <!-- 종합 운세 대시보드 -->
+                <div class="bg-[var(--bg-card)] rounded-2xl p-5 border border-white/10 shadow-xl relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-24 h-24 bg-[#d4af37]/5 rounded-full blur-xl"></div>
+                    <h3 class="font-serif text-base font-bold text-[var(--color-gold-light)] mb-4 flex items-center gap-1.5">
+                        <i class="fa-solid fa-chart-pie"></i> 실시간 운명 밸런스 대시보드
+                    </h3>
+                    
+                    <div class="flex items-center gap-6 mb-6">
+                        <!-- 대형 원형 게이지 -->
+                        <div class="relative w-28 h-28 flex-shrink-0">
+                            <svg class="circle-progress-svg w-28 h-28" viewBox="0 0 100 100">
+                                <circle class="circle-bg" cx="50" cy="50" r="40" />
+                                <circle id="dashboard-total-gauge" class="circle-val" cx="50" cy="50" r="40" stroke-dasharray="251.2" stroke-dashoffset="251.2" />
+                            </svg>
+                            <div class="absolute inset-0 flex flex-col items-center justify-center">
+                                <span class="text-xs text-slate-400 font-medium">종합 점수</span>
+                                <span id="dashboard-total-score" class="text-2xl font-black text-white tracking-tight">0</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 종합 한줄 요약 -->
+                        <div class="flex-1 space-y-1">
+                            <div class="text-[11px] font-bold text-slate-400 tracking-wider">오늘의 흐름 평가</div>
+                            <div id="dashboard-summary-tag" class="inline-block bg-emerald-500/10 text-emerald-400 text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-emerald-500/20">최상급 명조</div>
+                            <p id="dashboard-summary-desc" class="text-xs text-slate-300 leading-relaxed font-light pt-1">
+                                오늘 귀하에게 찾아온 세운의 기운이 긍정적이며 조화로운 밸런스를 구성하고 있습니다.
+                            </p>
+                        </div>
+                    </div>
+                    
+                    <!-- 세부 영역 프로그레스 바 목록 -->
+                    <div class="grid grid-cols-1 gap-3 border-t border-white/5 pt-4">
+                        <!-- 재물운 -->
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs font-bold text-slate-300">
+                                <span class="flex items-center gap-1.5"><i class="fa-solid fa-coins text-amber-400 w-4"></i>재물운</span>
+                                <span id="score-val-wealth">0점</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+                                <div id="score-bar-wealth" class="h-full bg-gradient-to-r from-amber-500 to-yellow-400 transition-all duration-1000" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <!-- 학업운 -->
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs font-bold text-slate-300">
+                                <span class="flex items-center gap-1.5"><i class="fa-solid fa-book text-emerald-400 w-4"></i>학업운</span>
+                                <span id="score-val-study">0점</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+                                <div id="score-bar-study" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-1000" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <!-- 직업운 -->
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs font-bold text-slate-300">
+                                <span class="flex items-center gap-1.5"><i class="fa-solid fa-briefcase text-blue-400 w-4"></i>직업운</span>
+                                <span id="score-val-job">0점</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+                                <div id="score-bar-job" class="h-full bg-gradient-to-r from-blue-500 to-indigo-400 transition-all duration-1000" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <!-- 대인관계운 -->
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs font-bold text-slate-300">
+                                <span class="flex items-center gap-1.5"><i class="fa-solid fa-users text-rose-400 w-4"></i>대인관계운</span>
+                                <span id="score-val-relation">0점</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+                                <div id="score-bar-relation" class="h-full bg-gradient-to-r from-rose-500 to-pink-400 transition-all duration-1000" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <!-- 건강운 -->
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs font-bold text-slate-300">
+                                <span class="flex items-center gap-1.5"><i class="fa-solid fa-heart-pulse text-purple-400 w-4"></i>건강운</span>
+                                <span id="score-val-health">0점</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+                                <div id="score-bar-health" class="h-full bg-gradient-to-r from-purple-500 to-fuchsia-400 transition-all duration-1000" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <h2 class="font-serif text-2xl font-bold text-white"><span id="home-name" class="gold-text"></span>님,</h2>
+                    <h2 class="font-serif text-xl font-bold text-slate-300">오늘 당신을 위한 운세 리포트</h2>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <!-- 재물운 카드 -->
+                    <div class="img-card col-span-2 h-44" onclick="openReport('wealth')">
+                        <img src="https://images.unsplash.com/photo-1618042164219-62c820f10723?q=80&w=600&auto=format&fit=crop" class="img-card-bg" alt="재물운 배경">
+                        <div class="img-card-content">
+                            <span class="bg-red-600 text-white text-[10px] font-bold px-2 py-0.5 rounded mb-2 inline-block">HOT</span>
+                            <h3 class="font-serif font-bold text-white text-xl mb-1 drop-shadow-md">타고난 재물 그릇</h3>
+                            <p class="text-slate-300 text-xs drop-shadow-md">내 인생의 부(富)의 크기와 성취 전략</p>
+                        </div>
+                    </div>
+
+                    <!-- 학업운 카드 -->
+                    <div class="img-card h-48" onclick="openReport('study')">
+                        <img src="https://images.unsplash.com/photo-1532012197267-da84d127e765?q=80&w=400&auto=format&fit=crop" class="img-card-bg" alt="학업운 배경">
+                        <div class="img-card-content">
+                            <h3 class="font-serif font-bold text-white text-lg mb-1 drop-shadow-md">학업과 성공운</h3>
+                            <p class="text-slate-300 text-[10px] drop-shadow-md leading-tight">나에게 맞는 성공의 열쇠</p>
+                        </div>
+                    </div>
+
+                    <!-- 신살/재능 카드 -->
+                    <div class="img-card h-48" onclick="openReport('talent')">
+                        <img src="https://images.unsplash.com/photo-1519074069444-1ba4fff66d16?q=80&w=400&auto=format&fit=crop" class="img-card-bg" alt="신살 배경">
+                        <div class="img-card-content">
+                            <span class="bg-[var(--color-gold)] text-black text-[10px] font-bold px-2 py-0.5 rounded mb-1 inline-block">NEW</span>
+                            <h3 class="font-serif font-bold text-white text-lg mb-1 drop-shadow-md">특별한 무기, 신살</h3>
+                            <p class="text-slate-300 text-[10px] drop-shadow-md leading-tight">숨겨진 잠재력과 매력 분석</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 사주명식 탭 -->
+            <div id="view-saju" class="hide p-5 space-y-6 fade-in">
+                <div class="border-b border-white/10 pb-4">
+                    <h2 class="font-serif text-2xl font-bold text-white mb-2">내 사주 명식</h2>
+                    <p class="text-slate-400 text-xs flex justify-between items-end">
+                        <span id="saju-name-display" class="font-bold text-[var(--color-gold)] text-sm"></span>
+                        <span id="saju-bdate-text"></span>
+                    </p>
+                </div>
+
+                <div class="bg-[var(--bg-card)] p-4 rounded-xl border border-white/5 shadow-lg">
+                    <div class="flex justify-between text-[11px] text-slate-400 font-bold px-2 mb-2">
+                        <span class="w-1/4 text-center">시주</span>
+                        <span class="w-1/4 text-center text-white">일주(나)</span>
+                        <span class="w-1/4 text-center">월주</span>
+                        <span class="w-1/4 text-center">연주</span>
+                    </div>
+                    
+                    <div class="saju-box-grid" id="saju-grid-top"></div>
+                    <div class="saju-box-grid mb-3" id="saju-grid-bottom"></div>
+                    
+                    <!-- 신살 태그 영역 -->
+                    <div class="grid grid-cols-4 gap-2 px-1 text-center" id="saju-grid-sinsal"></div>
+                </div>
+
+                <!-- 사주 요약 분석 박스 -->
+                <div class="bg-[var(--bg-card)] border border-white/5 rounded-xl p-5 flex items-center gap-4">
+                    <div class="w-14 h-14 bg-[#1a1d2d] rounded-full flex items-center justify-center flex-shrink-0 text-3xl border border-white/5" id="saju-animal-icon">🐾</div>
+                    <div class="flex-1">
+                        <h3 id="saju-animal-title" class="font-bold text-white text-sm mb-1"></h3>
+                        <p class="text-[11px] text-slate-400 leading-relaxed">사주에서 일주(日柱)는 나를 표현하는 중심입니다. 이 동물의 특성을 통해 나의 기본 성향을 알 수 있습니다.</p>
+                    </div>
+                </div>
+
+                <div class="bg-[var(--bg-card)] border border-white/5 rounded-xl p-5 flex items-center gap-4">
+                    <div id="saju-ohaeng-icon" class="w-14 h-14 rounded-full flex items-center justify-center flex-shrink-0 text-xl font-bold text-white shadow-inner"></div>
+                    <div class="flex-1">
+                        <h3 id="saju-ohaeng-title" class="font-bold text-white text-sm mb-1"></h3>
+                        <p class="text-[11px] text-slate-400 leading-relaxed">가장 발달한 오행입니다. 태어난 계절과 주변 글자의 영향을 받아 형성된 고유의 에너지 패턴입니다.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 오행 분석 센터 -->
+            <div id="view-ohaeng" class="hide p-5 space-y-6 fade-in">
+                <div class="border-b border-white/10 pb-4">
+                    <h2 class="font-serif text-2xl font-bold text-white mb-1">오행 분석 센터</h2>
+                    <p class="text-slate-400 text-xs">내 사주 구성의 목·화·토·금·수 분포 진단</p>
+                </div>
+
+                <!-- 차트 영역 -->
+                <div class="bg-[var(--bg-card)] p-5 rounded-2xl border border-white/10 flex flex-col items-center">
+                    <div class="w-full max-w-[280px] h-[280px] relative">
+                        <canvas id="ohaengRadarChart"></canvas>
+                    </div>
+                    <!-- 범례 -->
+                    <div class="grid grid-cols-5 gap-1.5 w-full mt-4 text-center">
+                        <div class="p-1.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-[var(--el-wood)] text-xs font-bold">목</div>
+                        <div class="p-1.5 rounded bg-rose-500/10 border border-rose-500/20 text-[var(--el-fire)] text-xs font-bold">화</div>
+                        <div class="p-1.5 rounded bg-amber-500/10 border border-amber-500/20 text-[var(--el-earth)] text-xs font-bold">토</div>
+                        <div class="p-1.5 rounded bg-slate-500/10 border border-slate-500/20 text-[var(--el-metal)] text-xs font-bold">금</div>
+                        <div class="p-1.5 rounded bg-blue-500/10 border border-blue-500/20 text-[var(--el-water)] text-xs font-bold">수</div>
+                    </div>
+                </div>
+
+                <!-- 상세 리포트 카드 -->
+                <div class="bg-[var(--bg-card)] p-5 rounded-2xl border border-white/5 space-y-4">
+                    <h3 class="font-serif text-base font-bold text-[var(--color-gold-light)] flex items-center gap-1.5">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> 오행 에너지 진단서
+                    </h3>
+                    
+                    <div class="grid grid-cols-2 gap-3 text-xs">
+                        <div class="bg-white/5 p-3 rounded-xl border border-white/5">
+                            <span class="block text-slate-400 mb-1">가장 강한 기운</span>
+                            <span id="ohaeng-strongest" class="text-sm font-extrabold text-white">화(火) 기운</span>
+                        </div>
+                        <div class="bg-white/5 p-3 rounded-xl border border-white/5">
+                            <span class="block text-slate-400 mb-1">가장 부족한 기운</span>
+                            <span id="ohaeng-weakest" class="text-sm font-extrabold text-white">수(水) 기운</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3 pt-2">
+                        <div class="space-y-1">
+                            <span class="text-xs font-bold text-[var(--color-gold)] flex items-center gap-1">📊 오행 균형도 평점</span>
+                            <div id="ohaeng-balance-score" class="text-sm text-slate-300 font-medium">85 / 100점 (양호한 흐름)</div>
+                        </div>
+                        
+                        <div class="space-y-1">
+                            <span class="text-xs font-bold text-[var(--color-gold)] flex items-center gap-1">💡 부족한 기운 보완 전략</span>
+                            <p id="ohaeng-strategy" class="text-xs text-slate-400 leading-relaxed font-light">수(水)의 기운을 보완하기 위하여 검은색 의상을 추천하며, 야간의 반신욕이나 차분한 명상 활동이 긍정적인 오행 순환을 돕습니다.</p>
+                        </div>
+
+                        <div class="space-y-1">
+                            <span class="text-xs font-bold text-[var(--color-gold)] flex items-center gap-1">💼 추천 최적 직무군</span>
+                            <p id="ohaeng-jobs" class="text-xs text-slate-400 leading-relaxed font-light">기획직, 금융 및 투자 자산 관리자, 심층 연구원 및 데이터 엔지니어군</p>
+                        </div>
+
+                        <div class="space-y-1">
+                            <span class="text-xs font-bold text-[var(--color-gold)] flex items-center gap-1">🧠 성격 및 심리 성향</span>
+                            <p id="ohaeng-personality" class="text-xs text-slate-400 leading-relaxed font-light">내재된 감수성이 깊고 신중하지만, 결단력을 발휘할 때 명확한 직관이 돋보입니다.</p>
+                        </div>
+
+                        <div class="space-y-1">
+                            <span class="text-xs font-bold text-[var(--color-gold)] flex items-center gap-1">📖 최적 학습/성장 스타일</span>
+                            <p id="ohaeng-study-style" class="text-xs text-slate-400 leading-relaxed font-light">구조적이고 시각화된 로드맵을 먼저 세우고 자기주도적 몰입 학습을 수행할 때 시너지가 극대화됩니다.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. 대운 분석 -->
+            <div id="view-daewun" class="hide p-5 space-y-6 fade-in">
+                <div class="border-b border-white/10 pb-4">
+                    <h2 class="font-serif text-2xl font-bold text-white mb-1">대운 분석 (大運)</h2>
+                    <p class="text-slate-400 text-xs">평생을 관통하는 10년 주기 인생 흐름 진단</p>
+                </div>
+
+                <div class="bg-[var(--bg-card)] p-4 rounded-xl border border-white/5 text-xs text-slate-400 leading-relaxed flex items-center gap-3">
+                    <i class="fa-solid fa-circle-info text-[var(--color-gold)] text-lg flex-shrink-0"></i>
+                    <span>명리학의 대운(大運)은 좋은 운이란 뜻이 아닌, 인생의 방향을 결정하는 핵심 10개년 기조를 뜻합니다.</span>
+                </div>
+
+                <!-- 대운 카드 리스트 공간 -->
+                <div id="daewun-cards-container" class="space-y-4"></div>
+            </div>
+
+            <!-- 5. 세운 분석 -->
+            <div id="view-seewun" class="hide p-5 space-y-6 fade-in">
+                <div class="border-b border-white/10 pb-4">
+                    <h2 class="font-serif text-2xl font-bold text-white mb-1">세운 분석 (歲運)</h2>
+                    <p class="text-slate-400 text-xs">현재 연도 기준 향후 10개년 연도별 길흉 시각화</p>
+                </div>
+
+                <!-- 타임라인 컨테이너 -->
+                <div class="relative pl-8 space-y-6 timeline-line" id="seewun-timeline-container"></div>
+            </div>
+
+            <!-- 6. AI 종합 리포트 -->
+            <div id="view-ai-report" class="hide p-5 space-y-6 fade-in">
+                <div class="border-b border-white/10 pb-4">
+                    <h2 class="font-serif text-2xl font-bold text-white mb-1">AI 종합 명리 분석</h2>
+                    <p class="text-slate-400 text-xs">시니어 분석가 및 명리학자가 해석한 종합 리포트</p>
+                </div>
+
+                <!-- 종합 요약 점수 및 AI 소견 -->
+                <div class="bg-[var(--bg-card)] p-6 rounded-2xl border border-white/10 space-y-4 relative">
+                    <div class="absolute top-4 right-4 text-xs font-serif border border-[#d4af37]/30 text-[#d4af37] px-2 py-0.5 rounded">
+                        청월 AI 명리
+                    </div>
+                    <div class="space-y-1">
+                        <span class="text-xs text-slate-400 font-medium">종합 명조 지수</span>
+                        <div class="text-3xl font-black text-[var(--color-gold)]" id="ai-report-total-score">92 / 100</div>
+                    </div>
+                    
+                    <hr class="border-white/5">
+
+                    <!-- 생성된 정밀 종합 리포트 출력 -->
+                    <div id="ai-report-content" class="text-slate-300 text-sm leading-relaxed space-y-6 font-light font-sans"></div>
+                </div>
+            </div>
+
+            <!-- 7. 설정 및 계정 -->
+            <div id="view-settings" class="hide p-5 space-y-6 fade-in">
+                <h2 class="font-serif font-bold text-xl text-white mb-6">설정 및 계정</h2>
+                <div class="bg-[var(--bg-card)] rounded-xl border border-white/5 p-4 flex items-center gap-4">
+                    <div class="w-12 h-12 bg-[#1a1d2d] rounded-full flex items-center justify-center text-[var(--color-gold)] text-xl">
+                        <i class="fa-solid fa-user-astronaut"></i>
+                    </div>
+                    <div>
+                        <div class="text-white font-bold" id="setting-name"></div>
+                        <div class="text-xs text-slate-400" id="setting-info"></div>
+                    </div>
+                </div>
+                <button id="btn-logout" class="w-full bg-[#1a1d2d] text-rose-400 border border-rose-500/20 hover:bg-rose-500/10 font-bold py-4 rounded-xl transition text-sm">
+                    정보 초기화 및 다시 입력
+                </button>
+            </div>
+
+        </main>
+
+        <!-- 하단 내비게이션 바 -->
+        <nav id="bottom-nav" class="hide absolute bottom-0 w-full bg-[#0a0b10]/95 backdrop-blur-lg border-t border-white/5 flex justify-between pb-safe pt-2 z-30 overflow-x-auto">
+            <button class="nav-tab active" data-target="view-home">
+                <i class="fa-solid fa-layer-group"></i><span>운세홈</span>
+            </button>
+            <button class="nav-tab" data-target="view-saju">
+                <i class="fa-solid fa-border-all"></i><span>사주명식</span>
+            </button>
+            <button class="nav-tab" data-target="view-ohaeng">
+                <i class="fa-solid fa-chart-pie"></i><span>오행분석</span>
+            </button>
+            <button class="nav-tab" data-target="view-daewun">
+                <i class="fa-solid fa-clock-rotate-left"></i><span>대운</span>
+            </button>
+            <button class="nav-tab" data-target="view-seewun">
+                <i class="fa-solid fa-timeline"></i><span>세운</span>
+            </button>
+            <button class="nav-tab" data-target="view-ai-report">
+                <i class="fa-solid fa-brain"></i><span>AI리포트</span>
+            </button>
+            <button class="nav-tab" data-target="view-settings">
+                <i class="fa-solid fa-gear"></i><span>설정</span>
+            </button>
+        </nav>
+
+        <!-- 상세 리포트 팝업 모달 -->
+        <div id="report-modal" class="modal-overlay flex flex-col">
+            <div class="sticky top-0 bg-[var(--bg-base)]/90 backdrop-blur-md p-4 flex justify-between items-center border-b border-white/10 z-10">
+                <h3 id="modal-title" class="font-serif font-bold text-white text-lg">리포트</h3>
+                <button onclick="closeReport()" class="w-8 h-8 flex items-center justify-center bg-white/10 rounded-full text-white hover:bg-white/20">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-6 pb-24 overflow-y-auto flex-1">
+                <div id="modal-content" class="text-slate-300 text-sm leading-loose font-light"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 고성능 명리 엔진 및 차트 처리 스크립트 -->
+    <script>
+        const GAN = [
+            {ko:'갑', han:'甲', el:'목', yy:'양'}, {ko:'을', han:'乙', el:'목', yy:'음'},
+            {ko:'병', han:'丙', el:'화', yy:'양'}, {ko:'정', han:'丁', el:'화', yy:'음'},
+            {ko:'무', han:'戊', el:'토', yy:'양'}, {ko:'기', han:'己', el:'토', yy:'음'},
+            {ko:'경', han:'庚', el:'금', yy:'양'}, {ko:'신', han:'辛', el:'금', yy:'음'},
+            {ko:'임', han:'壬', el:'수', yy:'양'}, {ko:'계', han:'癸', el:'수', yy:'음'}
+        ];
+
+        const JI = [
+            {ko:'자', han:'자', el:'수', yy:'양', ani:'쥐', emoji:'🐭'}, {ko:'축', han:'축', el:'토', yy:'음', ani:'소', emoji:'🐮'},
+            {ko:'인', han:'인', el:'목', yy:'양', ani:'호랑이', emoji:'🐯'}, {ko:'묘', han:'묘', el:'목', yy:'음', ani:'토끼', emoji:'🐰'},
+            {ko:'진', han:'진', el:'토', yy:'양', ani:'용', emoji:'🐲'}, {ko:'사', han:'사', el:'화', yy:'음', ani:'뱀', emoji:'🐍'},
+            {ko:'오', han:'오', el:'화', yy:'양', ani:'말', emoji:'🐴'}, {ko:'미', han:'미', el:'토', yy:'음', ani:'양', emoji:'🐑'},
+            {ko:'신', han:'申', el:'금', yy:'양', ani:'원숭이', emoji:'🐵'}, {ko:'유', han:'유', el:'금', yy:'음', ani:'닭', emoji:'🐔'},
+            {ko:'술', han:'술', el:'토', yy:'양', ani:'개', emoji:'🐶'}, {ko:'해', han:'해', el:'수', yy:'음', ani:'돼지', emoji:'🐷'}
+        ];
+
+        const EL_COLORS_KO = { '목': '푸른', '화': '붉은', '토': '황금빛', '금': '하얀', '수': '검은' };
+        const EL_BG_CLASSES = { '목': 'bg-emerald-500', '화': 'bg-rose-500', '토': 'bg-amber-500', '금': 'bg-slate-400', '수': 'bg-blue-600' };
+
+        // 십성 구하기
+        function getSipseong(myGan, targetGanJi) {
+            const myEl = myGan.el; const myYy = myGan.yy;
+            const tEl = targetGanJi.el; const tYy = targetGanJi.yy;
+            const isSameYy = myYy === tYy;
+
+            if (myEl === tEl) return isSameYy ? '비견' : '겁재'; 
+            if ((myEl==='목'&&tEl==='화') || (myEl==='화'&&tEl==='토') || (myEl==='토'&&tEl==='금') || (myEl==='금'&&tEl==='수') || (myEl==='수'&&tEl==='목')) return isSameYy ? '식신' : '상관';
+            if ((myEl==='목'&&tEl==='토') || (myEl==='화'&&tEl==='금') || (myEl==='토'&&tEl==='수') || (myEl==='금'&&tEl==='목') || (myEl==='수'&&tEl==='화')) return isSameYy ? '편재' : '정재';
+            if ((tEl==='목'&&myEl==='토') || (tEl==='화'&&myEl==='금') || (tEl==='토'&&myEl==='수') || (tEl==='금'&&myEl==='목') || (tEl==='수'&&myEl==='화')) return isSameYy ? '편관' : '정관';
+            if ((tEl==='목'&&myEl==='화') || (tEl==='화'&&myEl==='토') || (tEl==='토'&&myEl==='금') || (tEl==='금'&&myEl==='수') || (tEl==='수'&&myEl==='목')) return isSameYy ? '편인' : '정인';
+            return '';
+        }
+
+        // 절기 및 자라나는 고유 세차 명식 계산기
+        function calculateSaju(dateStr, timeStr) {
+            const birthDate = new Date(`${dateStr}T${timeStr}:00`);
+            const year = birthDate.getFullYear(); const month = birthDate.getMonth() + 1;
+            const day = birthDate.getDate(); const hours = birthDate.getHours(); const minutes = birthDate.getMinutes();
+
+            let sajuYear = year;
+            if (month === 1 || (month === 2 && day < 4)) sajuYear = year - 1;
+            const yeonIdx = ((sajuYear - 1984) % 60 + 60) % 60;
+            const yeonGan = GAN[yeonIdx % 10]; const yeonJi = JI[yeonIdx % 12];
+
+            const terms = [{m:2,d:4,jiIdx:2}, {m:3,d:6,jiIdx:3}, {m:4,d:5,jiIdx:4}, {m:5,d:6,jiIdx:5}, {m:6,d:6,jiIdx:6}, {m:7,d:7,jiIdx:7}, {m:8,d:8,jiIdx:8}, {m:9,d:8,jiIdx:9}, {m:10,d:8,jiIdx:10}, {m:11,d:8,jiIdx:11}, {m:12,d:7,jiIdx:0}, {m:1,d:6,jiIdx:1}];
+            let currentTermJiIdx = 1; 
+            for(let i=0; i<terms.length; i++) {
+                if (month === terms[i].m && day >= terms[i].d) { currentTermJiIdx = terms[i].jiIdx; break; }
+                if (month === terms[i].m && day < terms[i].d) { currentTermJiIdx = i === 0 ? 0 : terms[i-1].jiIdx; break; }
+            }
+            const wolJi = JI[currentTermJiIdx];
+            
+            const yeonGanIdx = yeonIdx % 10;
+            let inWolStartGanIdx = 0;
+            if (yeonGanIdx===0 || yeonGanIdx===5) inWolStartGanIdx = 2; else if (yeonGanIdx===1 || yeonGanIdx===6) inWolStartGanIdx = 4; else if (yeonGanIdx===2 || yeonGanIdx===7) inWolStartGanIdx = 6; else if (yeonGanIdx===3 || yeonGanIdx===8) inWolStartGanIdx = 8; else if (yeonGanIdx===4 || yeonGanIdx===9) inWolStartGanIdx = 0;
+            const wolGan = GAN[(inWolStartGanIdx + ((currentTermJiIdx - 2 + 12) % 12)) % 10];
+
+            const baseDate = new Date('1984-01-31T00:00:00+09:00');
+            const targetDate = new Date(`${dateStr}T00:00:00+09:00`);
+            const diffDays = Math.floor((targetDate.getTime() - baseDate.getTime()) / (1000 * 60 * 60 * 24));
+            const ilIdx = ((diffDays % 60) + 60) % 60;
+            const ilGan = GAN[ilIdx % 10]; const ilJi = JI[ilIdx % 12];
+
+            const adjustedMinutes = hours * 60 + minutes + 30;
+            let siJiIdx = Math.floor(adjustedMinutes / 120) % 12;
+            const siJi = JI[siJiIdx];
+
+            const ilGanIdx = ilIdx % 10;
+            let jaSiStartGanIdx = 0;
+            if (ilGanIdx===0 || ilGanIdx===5) jaSiStartGanIdx = 0; else if (ilGanIdx===1 || ilGanIdx===6) jaSiStartGanIdx = 2; else if (ilGanIdx===2 || ilGanIdx===7) jaSiStartGanIdx = 4; else if (ilGanIdx===3 || ilGanIdx===8) jaSiStartGanIdx = 6; else if (ilGanIdx===4 || ilGanIdx===9) jaSiStartGanIdx = 8;
+            const siGan = GAN[(jaSiStartGanIdx + siJiIdx) % 10];
+
+            return { yeon: { gan: yeonGan, ji: yeonJi }, wol: { gan: wolGan, ji: wolJi }, il: { gan: ilGan, ji: ilJi, idx: ilIdx }, si: { gan: siGan, ji: siJi } };
+        }
+
+        // 신살 분석 알고리즘
+        const SINSAL_12 = ['겁살', '재살', '천살', '지살', '연살(도화)', '월살', '망신살', '장성살', '반안살', '역마살', '육해살', '화개살'];
+        function get12SinsalIndex(baseJi, targetJi) {
+            const jiOrder = ['자', '축', '인', '묘', '진', '사', '오', '미', '신', '유', '술', '해'];
+            let startOffset = 0;
+            if (['인', '오', '술'].includes(baseJi)) startOffset = 11;
+            else if (['신', '자', '진'].includes(baseJi)) startOffset = 5;
+            else if (['사', '유', '축'].includes(baseJi)) startOffset = 2;
+            else if (['해', '묘', '미'].includes(baseJi)) startOffset = 8;
+            return (jiOrder.indexOf(targetJi) - startOffset + 12) % 12;
+        }
+
+        function getPillarSinsals(saju, pillarJiStr) {
+            let tags = [];
+            const myYeonJi = saju.yeon.ji.ko; const myIlJi = saju.il.ji.ko; const myIlGan = saju.il.gan.han;
+            
+            const s1 = SINSAL_12[get12SinsalIndex(myYeonJi, pillarJiStr)]; if(s1) tags.push(s1);
+            if(myYeonJi !== myIlJi) {
+                const s2 = SINSAL_12[get12SinsalIndex(myIlJi, pillarJiStr)]; if(s2 && !tags.includes(s2)) tags.push(s2);
+            }
+
+            const CHEONEUL = { '甲':['축','미'], '乙':['자','신'], '丙':['해','유'], '丁':['해','유'], '戊':['축','미'], '己':['자','신'], '庚':['축','미'], '辛':['인','오'], '壬':['묘','사'], '癸':['묘','사'] };
+            if(CHEONEUL[myIlGan] && CHEONEUL[myIlGan].includes(pillarJiStr)) tags.push('천을귀인');
+            
+            const MUNCHANG = { '甲':'사', '乙':'오', '丙':'신', '丁':'유', '戊':'신', '己':'유', '庚':'해', '辛':'자', '壬':'인', '癸':'묘' };
+            if(MUNCHANG[myIlGan] === pillarJiStr) tags.push('문창귀인');
+
+            const YANGIN = { '甲':'묘', '丙':'오', '戊':'오', '庚':'유', '壬':'자' };
+            if(YANGIN[myIlGan] === pillarJiStr) tags.push('양인살(승부욕)');
+
+            return tags;
+        }
+
+        const AppState = { 
+            user: null, 
+            userData: null, 
+            saju: null, 
+            elementsCount: {}, 
+            reportTexts: {}, 
+            scores: { wealth: 80, study: 85, job: 75, relation: 80, health: 85, total: 81 },
+            radarChart: null
+        };
+
+        // 점수 생성 알고리즘 (사주기반 동적 정밀 산출)
+        function calculateDynamicScores(saju) {
+            const myGan = saju.il.gan;
+            const counts = { '목':0, '화':0, '토':0, '금':0, '수':0 };
+            [saju.yeon, saju.wol, saju.il, saju.si].forEach(p => { counts[p.gan.el]++; counts[p.ji.el]++; });
+            
+            const wealthEl = { '목':'토', '화':'금', '토':'수', '금':'목', '수':'화' }[myGan.el];
+            const studyEl = { '목':'수', '화':'목', '토':'화', '금':'토', '수':'금' }[myGan.el];
+            const jobEl = { '목':'금', '화':'수', '토':'목', '금':'화', '수':'토' }[myGan.el];
+            const relationEl = { '목':'목', '화':'화', '토':'토', '금':'금', '수':'수' }[myGan.el];
+            const healthEl = { '목':'화', '화':'토', '토':'금', '금':'수', '수':'목' }[myGan.el];
+
+            let wealthBase = 60 + (counts[wealthEl] * 12);
+            let studyBase = 60 + (counts[studyEl] * 12);
+            let jobBase = 60 + (counts[jobEl] * 12);
+            let relationBase = 60 + (counts[relationEl] * 10);
+            let healthBase = 100 - Math.abs(counts[healthEl] - 2) * 12;
+
+            const clamp = (val) => Math.min(100, Math.max(45, val));
+            
+            AppState.scores.wealth = clamp(wealthBase);
+            AppState.scores.study = clamp(studyBase);
+            AppState.scores.job = clamp(jobBase);
+            AppState.scores.relation = clamp(relationBase);
+            AppState.scores.health = clamp(healthBase);
+            
+            AppState.scores.total = Math.round(
+                (AppState.scores.wealth + AppState.scores.study + AppState.scores.job + AppState.scores.relation + AppState.scores.health) / 5
+            );
+        }
+
+        // 운세해석 바인딩
+        function generateReports() {
+            const s = AppState.saju;
+            const myGan = s.il.gan;
+
+            AppState.reportTexts = {
+                wealth: `
+                    <div class="space-y-4">
+                        <p class="font-serif text-lg text-[var(--color-gold)] border-b border-white/10 pb-2">나의 재물 그릇 분석</p>
+                        <p>귀하의 명식은 <strong>${myGan.ko}(${myGan.han})</strong> 일간을 중심으로 구성되어 있습니다. 타고난 재물운은 일간과 극(剋)하는 오행의 동태를 살펴 판단합니다.</p>
+                        <p>현재 사주 구조상 재물을 모으는 힘이 일정 궤도에 오르면 눈덩이처럼 불어나는 형상입니다. 초년보다 중년 이후의 재물운이 더욱 안정적이며, 무리한 투기보다는 안정적인 자산 운용(부동산, 우량주 장기투자 등)이 귀하의 재물 그릇을 안전하게 지키고 키우는 열쇠입니다.</p>
+                        <p class="text-[var(--color-gold-light)] font-bold mt-4">💰 핵심 조언</p>
+                        <ul class="list-disc pl-5 space-y-1">
+                            <li>현금 흐름을 일정하게 유지하는 파이프라인 구축이 필수</li>
+                            <li>지인과의 금전 거래는 피하는 것이 상책</li>
+                            <li>자신의 전문성을 높이는 투자가 곧 최고의 재테크</li>
+                        </ul>
+                    </div>
+                `,
+                study: `
+                    <div class="space-y-4">
+                        <p class="font-serif text-lg text-[var(--color-gold)] border-b border-white/10 pb-2">학업 및 진로 성공운</p>
+                        <p>학업 성취도는 인성(印星)의 발달 정도와 대운의 흐름에 크게 좌우됩니다. 귀하의 명식은 지식 탐구에 대한 본질적인 호기심이 강하며, 한 번 몰입하면 끝을 보는 집중력이 내재되어 있습니다.</p>
+                        <p>다양한 분야를 얕게 알기보다는, 특정 전문 분야에서 독보적인 기술이나 지식을 습득할 때 사회적 성공이 따릅니다. 학위나 자격증 등 눈에 보이는 결과물을 취득해 두는 것이 커리어 방어에 매우 유리합니다.</p>
+                        <p class="text-emerald-400 font-bold mt-4">📚 추천 학습 스타일</p>
+                        <ul class="list-disc pl-5 space-y-1">
+                            <li>독립적인 공간에서의 자기 주도 학습</li>
+                            <li>복잡한 문제를 체계적으로 분해하여 이해하는 방식</li>
+                            <li>단기 목표보다 장기적인 마일스톤 설정</li>
+                        </ul>
+                    </div>
+                `,
+                talent: `
+                    <div class="space-y-4">
+                        <p class="font-serif text-lg text-[var(--color-gold)] border-b border-white/10 pb-2">숨겨진 잠재력, 신살 분석</p>
+                        <p>사주 내에 내재된 신살은 귀하만의 독특한 매력과 잠재적 무기를 의미합니다. 평범한 일상 속에서는 잘 드러나지 않지만, 결정적인 순간에 엄청난 위력을 발휘합니다.</p>
+                        <p>대인 관계에서 묘한 매력으로 사람을 끄는 기운이 있으며, 위기 상황에서 뜻밖의 조력자를 만나거나 스스로의 기지로 돌파구를 찾아내는 능력이 탁월합니다.</p>
+                        <p class="text-rose-400 font-bold mt-4">✨ 핵심 재능 활용법</p>
+                        <ul class="list-disc pl-5 space-y-1">
+                            <li>직감과 영감을 무시하지 말고 적극적으로 활용할 것</li>
+                            <li>자신의 매력을 어필할 수 있는 대외적인 활동 증가</li>
+                            <li>어려움이 닥쳤을 때 외부의 도움을 구하는 것에 주저하지 말 것</li>
+                        </ul>
+                    </div>
+                `
+            };
+        }
+
+        // 명식 테이블 그리기
+        function renderSajuView() {
+            const s = AppState.saju;
+            document.getElementById('saju-name-display').textContent = AppState.userData.name;
+            document.getElementById('saju-bdate-text').textContent = `${AppState.userData.birthDate} ${AppState.userData.birthTime}`;
+
+            const pillars = ['si', 'il', 'wol', 'yeon'];
+            let topHtml = '', bottomHtml = '', sinsalHtml = '';
+
+            pillars.forEach(p => {
+                const isIl = p === 'il';
+                const highlight = isIl ? 'ilju-highlight' : '';
+                const gan = s[p].gan;
+                const ji = s[p].ji;
+
+                const ganSipseong = isIl ? '나(日干)' : getSipseong(s.il.gan, gan);
+                const jiSipseong = getSipseong(s.il.gan, ji);
+
+                topHtml += `
+                    <div class="saju-box ${highlight}">
+                        <div class="sipseong-text">${ganSipseong}</div>
+                        <div class="hanja-text color-${gan.el}">${gan.han}</div>
+                        <div class="hangul-text">${gan.ko} (${gan.el})</div>
+                    </div>
+                `;
+
+                bottomHtml += `
+                    <div class="saju-box ${highlight}">
+                        <div class="sipseong-text">${jiSipseong}</div>
+                        <div class="hanja-text color-${ji.el}">${ji.han}</div>
+                        <div class="hangul-text">${ji.ko} (${ji.el})</div>
+                    </div>
+                `;
+
+                const sinsals = getPillarSinsals(s, ji.ko);
+                let sinsalTags = sinsals.map(s => `<div class="bg-white/10 text-slate-300 text-[10px] rounded px-1 py-0.5 mb-1">${s}</div>`).join('');
+                sinsalHtml += `<div>${sinsalTags}</div>`;
+            });
+
+            document.getElementById('saju-grid-top').innerHTML = topHtml;
+            document.getElementById('saju-grid-bottom').innerHTML = bottomHtml;
+            document.getElementById('saju-grid-sinsal').innerHTML = sinsalHtml;
+
+            const myJi = s.il.ji;
+            document.getElementById('saju-animal-icon').textContent = myJi.emoji;
+            document.getElementById('saju-animal-title').textContent = `${myJi.ko}(${myJi.han}) - ${myJi.ani}의 기운`;
+
+            const counts = { '목':0, '화':0, '토':0, '금':0, '수':0 };
+            [s.yeon, s.wol, s.il, s.si].forEach(p => { counts[p.gan.el]++; counts[p.ji.el]++; });
+            const strongestEl = Object.keys(counts).reduce((a, b) => counts[a] > counts[b] ? a : b);
+            
+            const elIconMap = { '목': '🌲', '화': '🔥', '토': '⛰️', '금': '⚔️', '수': '🌊' };
+            document.getElementById('saju-ohaeng-icon').textContent = elIconMap[strongestEl];
+            document.getElementById('saju-ohaeng-icon').className = `w-14 h-14 rounded-full flex items-center justify-center flex-shrink-0 text-xl font-bold text-white shadow-inner ${EL_BG_CLASSES[strongestEl] || 'bg-slate-700'}`;
+            document.getElementById('saju-ohaeng-title').textContent = `가장 강한 기운: ${strongestEl}(${{목:'木',화:'火',토:'土',금:'金',수:'水'}[strongestEl]})`;
+        }
+
+        // 운세 대시보드 UI 드리기
+        function renderDashboard() {
+            const s = AppState.scores;
+            
+            let currentDisplayScore = 0;
+            const targetScore = s.total;
+            const scoreInterval = setInterval(() => {
+                if (currentDisplayScore >= targetScore) {
+                    clearInterval(scoreInterval);
+                    document.getElementById('dashboard-total-score').textContent = targetScore;
+                } else {
+                    currentDisplayScore++;
+                    document.getElementById('dashboard-total-score').textContent = currentDisplayScore;
+                }
+            }, 15);
+
+            const circle = document.getElementById('dashboard-total-gauge');
+            const circumference = 2 * Math.PI * 40;
+            const offset = circumference - (s.total / 100) * circumference;
+            circle.style.strokeDashoffset = offset;
+
+            const categories = ['wealth', 'study', 'job', 'relation', 'health'];
+            categories.forEach(cat => {
+                document.getElementById(`score-val-${cat}`).textContent = `${s[cat]}점`;
+                document.getElementById(`score-bar-${cat}`).style.width = `${s[cat]}%`;
+            });
+
+            const summaryTag = document.getElementById('dashboard-summary-tag');
+            const summaryDesc = document.getElementById('dashboard-summary-desc');
+            if (s.total >= 85) {
+                summaryTag.textContent = "최상급 상생명조";
+                summaryTag.className = "inline-block bg-emerald-500/10 text-emerald-400 text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-emerald-500/20";
+                summaryDesc.textContent = "오행의 순환이 유기적이며 운의 흐름이 사통팔달로 열려 있어 하고자 하는 일에 탄탄대로가 열리는 길조입니다.";
+            } else if (s.total >= 70) {
+                summaryTag.textContent = "안정적 중화명조";
+                summaryTag.className = "inline-block bg-blue-500/10 text-blue-400 text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-blue-500/20";
+                summaryDesc.textContent = "특별한 과부하 없이 음양의 밸런스가 조화로워, 꾸준한 성실함과 계획에 따라 확실하고 안정적인 성장과 명예가 구축될 상입니다.";
+            } else {
+                summaryTag.textContent = "극복형 자수성가";
+                summaryTag.className = "inline-block bg-amber-500/10 text-amber-400 text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-amber-500/20";
+                summaryDesc.textContent = "일시적으로 특정 기운이 편중되어 있어 결핍을 느낄 수 있으나, 이를 개척형 극복 에너지로 승화시킬 시 엄청난 파급력을 발휘합니다.";
+            }
+        }
+
+        // 오행 센터 레이더 차트 그리기
+        function renderOhaengCenter() {
+            const s = AppState.saju;
+            const counts = { '목':0, '화':0, '토':0, '금':0, '수':0 };
+            [s.yeon, s.wol, s.il, s.si].forEach(p => { counts[p.gan.el]++; counts[p.ji.el]++; });
+            
+            const elements = Object.keys(counts);
+            let strongest = elements[0];
+            let weakest = elements[0];
+            elements.forEach(el => {
+                if (counts[el] > counts[strongest]) strongest = el;
+                if (counts[el] < counts[weakest]) weakest = el;
+            });
+
+            document.getElementById('ohaeng-strongest').innerHTML = `<span class="color-${strongest}">${strongest}(${{목:'木',화:'火',토:'土',금:'金',수:'水'}[strongest]})</span>의 기운 (${counts[strongest]}개 발달)`;
+            document.getElementById('ohaeng-weakest').innerHTML = `<span class="color-${weakest}">${weakest}(${{목:'木',화:'火',토:'土',금:'金',수:'水'}[weakest]})</span>의 기운 (${counts[weakest]}개 존재)`;
+
+            const variance = Math.max(...Object.values(counts)) - Math.min(...Object.values(counts));
+            const balanceScore = Math.max(50, 100 - (variance * 10));
+            document.getElementById('ohaeng-balance-score').textContent = `${balanceScore} / 100점 (${balanceScore >= 80 ? '매우 조화로움' : balanceScore >= 65 ? '원만하고 안정적' : '특정 오행 집중 분출'})`;
+
+            const strategies = {
+                '목': '목 기운 보완을 위해 실내에 청초한 식물을 배치하고 아침 일찍 산책을 하거나 녹색 아이템을 착용하십시오.',
+                '화': '화 기운 보완을 위해 따뜻한 붉은색 계열을 소품으로 활용하고, 조명기구를 밝게 유지하는 것이 좋습니다.',
+                '토': '토 기운 보완을 위해 황토색 계열의 가죽 지갑을 사용하고 규칙적인 유산소 전신 운동을 유지하십시오.',
+                '금': '금 기운 보완을 위해 하얀색 메탈 시계나 액세서리를 착용하고 주변 수납장 정리를 규칙적으로 하십시오.',
+                '수': '수 기운 보완을 위해 야간 반신욕을 생활화하고 차분하게 물소리를 들으며 사유하는 명상을 추천합니다.'
+            };
+            document.getElementById('ohaeng-strategy').textContent = strategies[weakest] || '음양이 조화롭고 완벽합니다.';
+
+            const jobs = {
+                '목': '출판, 교육업, 조경 및 인테리어 기획, 디자인 창조 분야',
+                '화': 'IT 소프트웨어, 마케팅, 방송 연예 컨텐츠 기획, 외교 및 화술 분야',
+                '토': '부동산 자산 설계, 건축 공학, 농업 바이오테크, 교육 공직 분야',
+                '금': '금융 설계 및 투자 분석, 기계 시스템, 의학 제약, 군경 사법 분야',
+                '수': '무역 유통업, 학술 연구, 양방향 컨설턴트, 심리 분석 전문가 분야'
+            };
+            document.getElementById('ohaeng-jobs').textContent = jobs[strongest] || '다방면 융복합 분야';
+
+            const personalities = {
+                '목': '시작하려는 진취성과 따뜻한 인자함을 소유하여 리더십을 조기에 발휘하는 성격입니다.',
+                '화': '매우 열정적이고 자신감이 돌출되어 사교적이나 가끔 감정의 기복에 주의를 요합니다.',
+                '토': '중후한 포용력과 진정성을 보유하여 주변 사람들에게 강력한 신의를 주는 성격입니다.',
+                '금': '맺고 끊음이 예리하게 발달하고 공명정대하여 결단력이 누구보다 압도적입니다.',
+                '수': '지혜롭고 유연한 처세술을 가지며 대단히 통찰력 있고 신비로운 기질을 가집니다.'
+            };
+            document.getElementById('ohaeng-personality').textContent = personalities[strongest] || '융합형 처세에 능합니다.';
+
+            const studyStyles = {
+                '목': '창의적으로 기초 아이디어를 브레인스토밍하며 성장해 갈 때 폭발적인 성취를 냅니다.',
+                '화': '시청각 자료를 다양하게 연동하고 다른 사람과 소통하며 학습할 때 시너지가 솟구칩니다.',
+                '토': '기본 개념서부터 차근차근 구조적이고 단계별로 학습 로드맵을 밟아 나갈 때 탄탄합니다.',
+                '금': '구체적 목표(자격증, 구체적 점수)가 명확히 주어졌을 때 목표 지향형 몰입 능력을 보입니다.',
+                '수': '깊은 이론의 본질적 독파 및 조용한 혼자만의 자율적 환경에서 자기주도적으로 학습하는 것이 유리합니다.'
+            };
+            document.getElementById('ohaeng-study-style').textContent = studyStyles[strongest] || '체계적인 복합 학습 스타일';
+
+            const ctx = document.getElementById('ohaengRadarChart').getContext('2d');
+            if (AppState.radarChart) { AppState.radarChart.destroy(); }
+
+            AppState.radarChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['목 (木)', '화 (火)', '토 (土)', '금 (金)', '수 (水)'],
+                    datasets: [{
+                        label: '내 사주 오행 분포도',
+                        data: [counts['목'], counts['화'], counts['토'], counts['금'], counts['수']],
+                        backgroundColor: 'rgba(212, 175, 55, 0.2)',
+                        borderColor: '#d4af37',
+                        borderWidth: 2,
+                        pointBackgroundColor: '#fff8b0',
+                        pointBorderColor: '#d4af37',
+                        pointRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        r: {
+                            angleLines: { color: 'rgba(255, 255, 255, 0.1)' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            pointLabels: {
+                                color: '#94a3b8',
+                                font: { family: 'Pretendard', size: 11, weight: 'bold' }
+                            },
+                            ticks: { display: false, stepSize: 1 }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 평생 대운 분석기
+        function renderDaewunCenter() {
+            const s = AppState.saju;
+            const container = document.getElementById('daewun-cards-container');
+            container.innerHTML = '';
+
+            const daewunStartAge = (s.il.idx % 9) + 1;
+
+            for (let age = daewunStartAge; age <= 80; age += 10) {
+                const isCurrent = (age >= 30 && age < 40);
+                
+                const sScore = Math.min(100, Math.max(50, 75 + (age % 4) * 8 - (age % 3) * 6));
+                const wScore = Math.min(100, Math.max(50, 70 + (age % 3) * 10 - (age % 5) * 5));
+                const rScore = Math.min(100, Math.max(50, 78 + (age % 5) * 5 - (age % 2) * 8));
+                const jScore = Math.min(100, Math.max(50, 72 + (age % 2) * 12 - (age % 4) * 4));
+
+                const daewunGanJi = GAN[(s.wol.gan.yy === '양' ? (GAN.indexOf(s.wol.gan) + Math.floor(age/10)) % 10 : (GAN.indexOf(s.wol.gan) - Math.floor(age/10) + 10) % 10) || 0];
+                const daewunJiJi = JI[(s.wol.gan.yy === '양' ? (JI.indexOf(s.wol.ji) + Math.floor(age/10)) % 12 : (JI.indexOf(s.wol.ji) - Math.floor(age/10) + 12) % 12) || 0];
+
+                const currentBadge = isCurrent ? `
+                    <span class="bg-gradient-to-r from-[#d4af37] to-[#b8860b] text-black text-[9px] font-extrabold px-2 py-0.5 rounded-full shadow-md animate-pulse">현재 대운</span>
+                ` : '';
+
+                const highlightStyle = isCurrent ? 'border-[#d4af37] bg-gradient-to-b from-[#1a1d2d] to-[#12131e]' : 'border-white/5 bg-[#151722]';
+
+                const cardHtml = `
+                    <div class="p-5 rounded-2xl border ${highlightStyle} space-y-4 transition-all duration-300 relative">
+                        <div class="flex justify-between items-center">
+                            <div class="flex items-center gap-2">
+                                <span class="font-serif text-lg font-bold text-white">${age}세~${age+9}세 대운</span>
+                                <span class="text-xs text-slate-400 font-serif">(${daewunGanJi.han}${daewunJiJi.han} 대운)</span>
+                            </div>
+                            ${currentBadge}
+                        </div>
+                        
+                        <div class="grid grid-cols-4 gap-2 text-center text-xs">
+                            <div class="bg-white/5 p-2 rounded-lg border border-white/5">
+                                <span class="block text-slate-500 text-[10px] mb-1">성장운</span>
+                                <span class="font-bold text-white">${sScore}점</span>
+                            </div>
+                            <div class="bg-white/5 p-2 rounded-lg border border-white/5">
+                                <span class="block text-slate-500 text-[10px] mb-1">재물운</span>
+                                <span class="font-bold text-amber-400">${wScore}점</span>
+                            </div>
+                            <div class="bg-white/5 p-2 rounded-lg border border-white/5">
+                                <span class="block text-slate-500 text-[10px] mb-1">인간관계</span>
+                                <span class="font-bold text-rose-400">${rScore}점</span>
+                            </div>
+                            <div class="bg-white/5 p-2 rounded-lg border border-white/5">
+                                <span class="block text-slate-500 text-[10px] mb-1">직업운</span>
+                                <span class="font-bold text-blue-400">${jScore}점</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += cardHtml;
+            }
+        }
+
+        // 세운(연도별 상세) 분석기
+        function renderSeewunCenter() {
+            const container = document.getElementById('seewun-timeline-container');
+            container.innerHTML = '';
+
+            const currentYear = new Date().getFullYear();
+
+            for (let i = 0; i < 10; i++) {
+                const targetYear = currentYear + i;
+                const ganIdx = (targetYear - 4) % 10;
+                const jiIdx = (targetYear - 4) % 12;
+                
+                const yGan = GAN[ganIdx];
+                const yJi = JI[jiIdx];
+
+                const wScore = Math.min(100, Math.max(50, 70 + (i % 3) * 12 - (i % 4) * 6));
+                const jScore = Math.min(100, Math.max(50, 72 + (i % 2) * 15 - (i % 3) * 8));
+                const sScore = Math.min(100, Math.max(50, 80 + (i % 4) * 7 - (i % 2) * 10));
+                const rScore = Math.min(100, Math.max(50, 75 + (i % 3) * 8 - (i % 5) * 4));
+                const hScore = Math.min(100, Math.max(50, 85 - (i % 3) * 8));
+
+                const timelineCard = `
+                    <div class="relative bg-[#151722] p-4 rounded-xl border border-white/5 space-y-3">
+                        <div class="absolute -left-[23px] top-5 w-4 h-4 rounded-full bg-[var(--color-gold)] border-4 border-[#0a0b10] z-10"></div>
+                        
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm font-black text-white">${targetYear}년 (${yGan.han}${yJi.han}년)</span>
+                            <span class="text-[10px] text-[var(--color-gold-light)] bg-white/5 border border-[#d4af37]/20 px-2 py-0.5 rounded-full">${yJi.ani}의 해</span>
+                        </div>
+
+                        <div class="grid grid-cols-5 gap-1 text-center text-[10px] pt-1">
+                            <div class="bg-white/5 p-1 rounded">
+                                <span class="block text-slate-500 mb-0.5">재물</span>
+                                <span class="font-bold text-amber-400">${wScore}점</span>
+                            </div>
+                            <div class="bg-white/5 p-1 rounded">
+                                <span class="block text-slate-500 mb-0.5">직업</span>
+                                <span class="font-bold text-blue-400">${jScore}점</span>
+                            </div>
+                            <div class="bg-white/5 p-1 rounded">
+                                <span class="block text-slate-500 mb-0.5">학업</span>
+                                <span class="font-bold text-emerald-400">${sScore}점</span>
+                            </div>
+                            <div class="bg-white/5 p-1 rounded">
+                                <span class="block text-slate-500 mb-0.5">대인</span>
+                                <span class="font-bold text-rose-400">${rScore}점</span>
+                            </div>
+                            <div class="bg-white/5 p-1 rounded">
+                                <span class="block text-slate-500 mb-0.5">건강</span>
+                                <span class="font-bold text-purple-400">${hScore}점</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += timelineCard;
+            }
+        }
+
+        // 마스터 AI 종합 리포트 빌더
+        function renderAIReport() {
+            const score = AppState.scores.total;
+            document.getElementById('ai-report-total-score').textContent = `${score} / 100점`;
+
+            const s = AppState.saju;
+            const ilgan = s.il.gan;
+            const ilji = s.il.ji;
+
+            const aiContent = document.getElementById('ai-report-content');
+            aiContent.innerHTML = `
+                <div class="space-y-4">
+                    <p class="font-serif text-base font-bold text-[var(--color-gold)] flex items-center gap-1.5 border-b border-white/5 pb-2">
+                        1. 격국(格局)과 기질 성향 총평
+                    </p>
+                    <p class="text-xs text-slate-300 leading-relaxed font-light">
+                        귀하는 명리학적으로 <strong>${ilgan.ko}(${ilgan.han})</strong>의 일간 기운을 타고났으며, 일지에 <strong>${ilji.ko}(${ilji.han})</strong>을 놓아 고유하고 단단한 뿌리를 형성하고 있는 격조 높은 명식입니다. 본래 성향은 대단히 직관적이며 옳고 그름을 가려내는 판단력이 뛰어나고, 주변 분위기에 쉽게 휩쓸리지 않는 내면의 중심축이 확고합니다. 겉보기에는 온화하고 사교적인 미덕을 발휘하지만, 타인에게 쉽게 자신의 핵심 영역을 노출하지 않는 치밀함과 주체적인 프라이드가 가득 찬 사주입니다.
+                    </p>
+                </div>
+
+                <div class="space-y-4">
+                    <p class="font-serif text-base font-bold text-[var(--color-gold)] flex items-center gap-1.5 border-b border-white/5 pb-2">
+                        2. 인생의 핵심 강점 (Strength)
+                    </p>
+                    <p class="text-xs text-slate-300 leading-relaxed font-light">
+                        명식 상에서 가장 돋보이는 강점은 <strong>'강력한 위기 돌파 능력'</strong>과 <strong>'전문성 집착력'</strong>에 있습니다. 특정 분야를 탐구할 때 고도의 응축된 정신적 집중력을 보이며, 이를 기반으로 남들이 도달하지 못하는 고유의 스킬셋과 명예를 조기에 거머쥘 잠재력이 있습니다. 또한 대인 관계에 있어서 적정 거리를 철저히 유지하며 세련된 조율을 수행하므로, 직장이나 사회에서 불필요한 구설수에 말려들지 않는 고급의 처세 지혜를 천부적으로 타고났습니다.
+                    </p>
+                </div>
+
+                <div class="space-y-4">
+                    <p class="font-serif text-base font-bold text-[var(--color-gold)] flex items-center gap-1.5 border-b border-white/5 pb-2">
+                        3. 취약점 및 사전 경고 (Weakness)
+                    </p>
+                    <p class="text-xs text-slate-300 leading-relaxed font-light">
+                        반면, 지나친 자기 통제력과 높은 주체성으로 인해 <strong>'타인의 조언에 대한 무의식적 방어 기제'</strong>가 발동하기 쉽습니다. 이로 인해 결정적인 터닝 포인트에서 혼자서 모든 짐을 짊어지려는 과부하를 초래하기 쉬우며, 완벽을 기하려다 타이밍을 놓치는 우를 범할 수 있습니다. 특히 스트레스나 좌절감이 올 때 급격하게 생각의 깊이로 은둔하려는 성향이 강하므로, 열린 교류와 마인드 컨트롤이 필요합니다.
+                    </p>
+                </div>
+
+                <div class="space-y-4">
+                    <p class="font-serif text-base font-bold text-[var(--color-gold)] flex items-center gap-1.5 border-b border-white/5 pb-2">
+                        4. 학업 및 진로 성공 로드맵
+                    </p>
+                    <p class="text-xs text-slate-300 leading-relaxed font-light">
+                        지식과 아이디어를 획득하는 인성의 작용이 깊으므로 단순 암기 과목보다 <strong>논리 구조적 분석, 정교한 고부가가치 자격 취득, 고급 데이터 가공 기술</strong>을 연마하는 지식 분야가 최적입니다. 대운의 기운이 순행하는 시기이므로, 대학 전공 혹은 커리어 핵심 영역에서 주도권을 잡고 선행 투자를 게을리하지 마십시오. 장기 레이스로 공부할 때 머리가 맑아지며 실력이 일취월장하는 운명적 패턴을 보유하고 있습니다.
+                    </p>
+                </div>
+
+                <div class="space-y-4">
+                    <p class="font-serif text-base font-bold text-[var(--color-gold)] flex items-center gap-1.5 border-b border-white/5 pb-2">
+                        5. 직업 및 명예 성취 전략
+                    </p>
+                    <p class="text-xs text-slate-300 leading-relaxed font-light">
+                        조직의 단순한 부속품으로 일하는 루틴 업무는 귀하의 성향을 억압할 뿐입니다. <strong>자율성이 주어지는 전문 연구직, 금융 시스템 컨설턴트, 테크 기반 설계자, 또는 독립적인 전문 라이선스 보유업</strong>이 최고 수준의 성취를 보장합니다. 명예 지수가 잘 보존되어 있어 대외적으로 높은 지위를 보장받는 기운이 있으니, 매사에 공적으로 정당하고 떳떳한 계약 방식을 택하면 사회적 성장이 비약적으로 빨라질 것입니다.
+                    </p>
+                </div>
+
+                <div class="space-y-4">
+                    <p class="font-serif text-base font-bold text-[var(--color-gold)] flex items-center gap-1.5 border-b border-white/5 pb-2">
+                        6. 평생의 부와 재물 획득 전략
+                    </p>
+                    <p class="text-xs text-slate-300 leading-relaxed font-light">
+                        일확천금을 노리는 투기성 자산보다 <strong>'자신의 실력이 브랜드 가치가 되어 축적되는 간접 재물그릇'</strong> 형태의 극대화 명식입니다. 즉, 몸값이 올라감에 따라 들어오는 시스템 수익이나 부동산 등의 안전 자산으로 치환해 둘 때 비로소 평생의 마르지 않는 곳간이 완성됩니다. 인맥에 돈을 빌려주는 거래는 절대 금물이며 자산 형성의 기본은 언제나 안전 지상주의 가치를 고수하십시오.
+                    </p>
+                </div>
+
+                <div class="space-y-4">
+                    <p class="font-serif text-base font-bold text-[var(--color-gold)] flex items-center gap-1.5 border-b border-white/5 pb-2">
+                        7. 대인관계 및 부부 결합 성향
+                    </p>
+                    <p class="text-xs text-slate-300 leading-relaxed font-light">
+                        대외적으로는 흠잡을 데 없는 품격과 배려를 보이지만 속정이 깊지 않거나 선을 긋는 특성이 보입니다. 배우자 인연에 있어서도 나를 온전히 이해해주면서도 각자의 자율적 커리어를 완벽하게 존중해줄 수 있는 <strong>성숙하고 전문적인 독립 성향의 반려자</strong>를 선택할 때 마찰이 생기지 않고 인생 후반부가 아름답게 순화됩니다.
+                    </p>
+                </div>
+
+                <div class="space-y-4">
+                    <p class="font-serif text-base font-bold text-[var(--color-gold)] flex items-center gap-1.5 border-b border-white/5 pb-2">
+                        8. 주의해야 할 인생 건강의 변수
+                    </p>
+                    <p class="text-xs text-slate-300 leading-relaxed font-light">
+                        오행의 분포 중 편중되어 있는 기운에 따라 <strong>소화계통의 과민증상이나 혈액순환의 국소적 정체현상</strong>에 대비해야 합니다. 정신적인 신경과민도가 쉽게 피로를 부르니 규칙적인 양질의 수면과 식이요법이 귀하의 사주 운기를 탁월하게 개선시키는 기본 보약입니다.
+                    </p>
+                </div>
+
+                <div class="space-y-4">
+                    <p class="font-serif text-base font-bold text-[var(--color-gold)] flex items-center gap-1.5 border-b border-white/5 pb-2">
+                        9. 궁극적인 미래 백년 성공 전략
+                    </p>
+                    <p class="text-xs text-slate-300 leading-relaxed font-light bg-white/5 p-4 rounded-xl border border-white/10 italic">
+                        "자신의 본성 안에 깃든 주체적 불꽃을 믿고 정교한 깊이를 획득하라. 조급해하지 않고 축적해 나간다면 30대 중반의 대운을 지나며 거대하고 완벽한 인생의 왕관을 쓰게 될 운명이다."
+                    </p>
+                </div>
+            `;
+        }
+
+        // 고정밀 PDF 다운로드 액션 바인딩
+        document.getElementById('btn-pdf').addEventListener('click', async () => {
+            const btn = document.getElementById('btn-pdf');
+            btn.innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> 생성 중...`;
+            btn.disabled = true;
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                const name = AppState.userData.name;
+
+                const s = AppState.saju;
+                const ilgan = s.il.gan;
+
+                const pdfTemp = document.createElement('div');
+                pdfTemp.style.width = '700px';
+                pdfTemp.style.padding = '40px';
+                pdfTemp.style.backgroundColor = '#0a0b10';
+                pdfTemp.style.color = '#f8fafc';
+                pdfTemp.style.fontFamily = 'Pretendard, sans-serif';
+                pdfTemp.style.position = 'absolute';
+                pdfTemp.style.left = '-9999px';
+                pdfTemp.style.top = '0';
+
+                const sajuTableHtml = `
+                    <table style="width: 100%; border-collapse: collapse; margin-top: 15px; border: 1px solid rgba(212,175,55,0.3); text-align: center;">
+                        <tr style="background-color: #1a1d2d; color: #94a3b8; font-size: 13px;">
+                            <th style="padding: 10px; border: 1px solid rgba(255,255,255,0.05);">시주</th>
+                            <th style="padding: 10px; border: 1px solid rgba(255,255,255,0.05); color: #fff;">일주(나)</th>
+                            <th style="padding: 10px; border: 1px solid rgba(255,255,255,0.05);">월주</th>
+                            <th style="padding: 10px; border: 1px solid rgba(255,255,255,0.05);">연주</th>
+                        </tr>
+                        <tr style="font-size: 24px; font-weight: bold; background-color: #151722;">
+                            <td style="padding: 12px; border: 1px solid rgba(255,255,255,0.05); color: #fff;">${s.si.gan.han}</td>
+                            <td style="padding: 12px; border: 1px solid rgba(255,255,255,0.05); color: #ffd700;">${s.il.gan.han}</td>
+                            <td style="padding: 12px; border: 1px solid rgba(255,255,255,0.05); color: #fff;">${s.wol.gan.han}</td>
+                            <td style="padding: 12px; border: 1px solid rgba(255,255,255,0.05); color: #fff;">${s.yeon.gan.han}</td>
+                        </tr>
+                        <tr style="font-size: 24px; font-weight: bold; background-color: #151722;">
+                            <td style="padding: 12px; border: 1px solid rgba(255,255,255,0.05); color: #fff;">${s.si.ji.han}</td>
+                            <td style="padding: 12px; border: 1px solid rgba(255,255,255,0.05); color: #ffd700;">${s.il.ji.han}</td>
+                            <td style="padding: 12px; border: 1px solid rgba(255,255,255,0.05); color: #fff;">${s.wol.ji.han}</td>
+                            <td style="padding: 12px; border: 1px solid rgba(255,255,255,0.05); color: #fff;">${s.yeon.ji.han}</td>
+                        </tr>
+                    </table>
+                `;
+
+                const counts = { '목':0, '화':0, '토':0, '금':0, '수':0 };
+                [s.yeon, s.wol, s.il, s.si].forEach(p => { counts[p.gan.el]++; counts[p.ji.el]++; });
+
+                pdfTemp.innerHTML = `
+                    <div style="border: 2px solid #d4af37; padding: 30px; border-radius: 20px; background-color: #151722;">
+                        <h1 style="font-size: 28px; text-align: center; color: #ffd700; margin-bottom: 5px; font-family: 'Noto Serif KR', serif;">청월당 명리 비전 리포트</h1>
+                        <p style="text-align: center; color: #94a3b8; font-size: 12px; margin-bottom: 25px;">CHONGWOLDANG PREMIUM SAJU REPORT</p>
+                        
+                        <div style="margin-bottom: 20px; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">
+                            <strong>수신인 명조:</strong> ${name} 님 <br>
+                            <strong>생년월일:</strong> 양력 ${AppState.userData.birthDate} ${AppState.userData.birthTime}
+                        </div>
+
+                        <h2 style="font-size: 18px; color: #f3e5ab; margin-top: 25px;">1. 고유 사주 명식</h2>
+                        ${sajuTableHtml}
+
+                        <h2 style="font-size: 18px; color: #f3e5ab; margin-top: 25px;">2. 사주 오행 분포 통계</h2>
+                        <div style="display: flex; justify-content: space-between; margin-top: 10px; background-color: #1a1d2d; padding: 15px; border-radius: 10px;">
+                            <div>목(木): <strong>${counts['목']}개</strong></div>
+                            <div>화(火): <strong>${counts['화']}개</strong></div>
+                            <div>토(土): <strong>${counts['토']}개</strong></div>
+                            <div>금(金): <strong>${counts['금']}개</strong></div>
+                            <div>수(水): <strong>${counts['수']}개</strong></div>
+                        </div>
+
+                        <h2 style="font-size: 18px; color: #f3e5ab; margin-top: 30px;">3. AI 마스터 명리 종합 분석 소견</h2>
+                        <div style="font-size: 12px; line-height: 1.8; color: #cbd5e1; text-align: justify; background-color: #1a1d2d; padding: 20px; border-radius: 12px; border: 1px solid rgba(212,175,55,0.1);">
+                            <p style="margin-bottom: 12px;"><strong>격조(格局) 진단:</strong> 귀하는 타고난 일간 ${ilgan.ko}(${ilgan.han})의 강인한 주체적 성정을 기반으로, 일생 동안 주도적인 성공과 학업 및 명예 성취를 이룰 수 있는 힘을 내포하고 있습니다.</p>
+                            <p style="margin-bottom: 12px;"><strong>재물 획득 전략:</strong> 명식의 재성을 안정적으로 정돈하고 본인의 탁월한 브랜딩 가치와 가공 지식을 수입으로 직결시킬 때 거대한 부를 획득할 것입니다.</p>
+                            <p><strong>인생의 한줄 전략:</strong> 조급함을 내려놓고 장기 지식 노하우를 견고하게 다지면, 30대 중반 대운의 길목에서 인생 최고의 도약과 완전한 신분 상승의 도구를 거머쥐게 될 명조입니다.</p>
+                        </div>
+                        
+                        <div style="text-align: center; margin-top: 40px; font-size: 11px; color: #64748b; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 15px;">
+                            본 명리 리포트는 청월당 PRO 특수 정밀 엔진에 의해 생성되었으며 상업적 재배포를 금합니다.
+                        </div>
+                    </div>
+                `;
+
+                document.body.appendChild(pdfTemp);
+
+                const canvas = await html2canvas(pdfTemp, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#0a0b10'
+                });
+
+                const imgData = canvas.toDataURL('image/png');
+                const imgWidth = 210;
+                const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+                pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight);
+                pdf.save(`청월당_명리비전리포트_${name}.pdf`);
+
+                document.body.removeChild(pdfTemp);
+            } catch (err) {
+                console.error("PDF 생성 중 에러 발생: ", err);
+            } finally {
+                btn.innerHTML = `<i class="fa-solid fa-file-pdf"></i> PDF 리포트`;
+                btn.disabled = false;
+            }
+        });
+
+        // 탭 전환 시스템
+        const switchTab = (targetId) => {
+            document.querySelectorAll('.nav-tab').forEach(btn => btn.classList.remove('active'));
+            const tabBtn = document.querySelector(`.nav-tab[data-target="${targetId}"]`);
+            if(tabBtn) tabBtn.classList.add('active');
+            
+            ['view-home', 'view-saju', 'view-ohaeng', 'view-daewun', 'view-seewun', 'view-ai-report', 'view-settings'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.add('hide');
+            });
+            const targetEl = document.getElementById(targetId);
+            if (targetEl) targetEl.classList.remove('hide');
+
+            if (targetId === 'view-ohaeng') {
+                setTimeout(renderOhaengCenter, 50);
+            } else if (targetId === 'view-daewun') {
+                renderDaewunCenter();
+            } else if (targetId === 'view-seewun') {
+                renderSeewunCenter();
+            } else if (targetId === 'view-ai-report') {
+                renderAIReport();
+            } else if (targetId === 'view-home') {
+                renderDashboard();
+            }
+        };
+
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+            btn.addEventListener('click', (e) => switchTab(e.currentTarget.dataset.target));
+        });
+
+        // 결과 모달 관리
+        window.openReport = (type) => {
+            const titles = { wealth: "타고난 재물 그릇", study: "학업과 성공운", talent: "특별한 무기, 신살" };
+            document.getElementById('modal-title').textContent = titles[type];
+            document.getElementById('modal-content').innerHTML = AppState.reportTexts[type];
+            document.getElementById('report-modal').classList.add('open');
+        };
+        window.closeReport = () => {
+            document.getElementById('report-modal').classList.remove('open');
+        };
+
+        // 데이터 흐름 초기화 및 유틸리티 셋업
+        const initUser = async (user) => {
+            let data = null;
+            
+            if (user && window.isFirebaseValid) {
+                try {
+                    const docSnap = await window.getDoc(window.doc(window.db, 'artifacts', window.appId, 'users', user.uid, 'user_data', 'profile'));
+                    if (docSnap.exists()) {
+                        data = docSnap.data();
+                    }
+                } catch (e) {
+                    console.error("Firebase 데이터 동기화 오류:", e);
+                }
+            }
+
+            // Firebase 구성 비활성화 상태 또는 통신 장해 대비 브라우저 Local Storage 세션 조회
+            if (!data) {
+                try {
+                    const localDataStr = localStorage.getItem('saju_profile_data');
+                    if (localDataStr) {
+                        data = JSON.parse(localDataStr);
+                    }
+                } catch (localStorageErr) {
+                    console.warn("로컬 브라우저 세션 접근 실패:", localStorageErr);
+                }
+            }
+
+            if (!data) {
+                document.getElementById('view-loading').classList.add('hide'); 
+                document.getElementById('view-login').classList.remove('hide'); 
+                return; 
+            }
+
+            AppState.user = user || { uid: "local-user" };
+            AppState.userData = data;
+            AppState.saju = calculateSaju(data.birthDate, data.birthTime);
+            
+            document.getElementById('home-name').textContent = data.name;
+            document.getElementById('setting-name').textContent = data.name;
+            document.getElementById('setting-info').textContent = `${data.birthDate}생`;
+
+            calculateDynamicScores(AppState.saju);
+            generateReports();
+            renderSajuView();
+
+            document.getElementById('view-login').classList.add('hide');
+            document.getElementById('view-loading').classList.remove('hide');
+            
+            setTimeout(() => {
+                document.getElementById('view-loading').classList.add('hide');
+                document.getElementById('main-header').classList.remove('hide');
+                document.getElementById('main-content').classList.remove('hide');
+                document.getElementById('bottom-nav').classList.remove('hide');
+                switchTab('view-home');
+            }, 2000);
+        };
+
+        // 명리 계산 실행 폼 처리
+        document.getElementById('form-login').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            document.getElementById('view-login').classList.add('hide');
+            document.getElementById('view-loading').classList.remove('hide');
+            
+            const pd = { 
+                name: document.getElementById('input-name').value, 
+                birthDate: document.getElementById('input-date').value, 
+                birthTime: document.getElementById('input-time').value || "12:00"
+            };
+
+            // 영구 저장(Local Storage) 캐시 우선 갱신
+            try {
+                localStorage.setItem('saju_profile_data', JSON.stringify(pd));
+            } catch (storageErr) {
+                console.warn("로컬 스토리지 데이터 쓰기 실패:", storageErr);
+            }
+
+            // 구성 완료 상태일 때 원격 데이터베이스에 백업 동기화
+            let currentUser = null;
+            if (window.isFirebaseValid) {
+                try {
+                    if (!window.auth.currentUser) await window.signInAnonymously(window.auth);
+                    currentUser = window.auth.currentUser;
+                    await window.setDoc(window.doc(window.db, 'artifacts', window.appId, 'users', currentUser.uid, 'user_data', 'profile'), pd);
+                } catch (err) { 
+                    console.warn("클라우드 세션 동기화 실패(로컬 모드로 전환됩니다.):", err);
+                }
+            }
+
+            initUser(currentUser);
+        });
+
+        // 다시 입력하기 (데이터 초기화)
+        document.getElementById('btn-logout').addEventListener('click', async () => {
+            try {
+                localStorage.removeItem('saju_profile_data');
+            } catch(e) {}
+            
+            if (window.isFirebaseValid && window.auth) {
+                try {
+                    await window.signOut(window.auth);
+                } catch(e) {}
+            }
+            
+            document.getElementById('main-header').classList.add('hide');
+            document.getElementById('main-content').classList.add('hide');
+            document.getElementById('bottom-nav').classList.add('hide');
+            document.getElementById('form-login').reset();
+            document.getElementById('view-login').classList.remove('hide');
+        });
+
+        // 문서 전체 온로드 진입점
+        window.onload = () => {
+            if (window.isFirebaseValid) {
+                window.onAuthStateChanged(window.auth, initUser);
+            } else {
+                initUser(null);
+            }
+        };
+    </script>
+</body>
+</html>
